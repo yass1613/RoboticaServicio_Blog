@@ -1,49 +1,37 @@
-# Práctica 1 · Aspiradora autolocalizada
+# Práctica 1 · Aspiradora autolocalizada con BSA
 
-## Introducción
+El objetivo es limpiar la mayor superficie posible de la casa de Unibotics. La aspiradora conoce su posición y orientación en Gazebo, así que puedo planificar el recorrido antes de arrancar e ir corrigiéndolo con las lecturas del robot.
 
-En esta primera práctica de Robótica de Servicios he programado una aspiradora en Unibotics para que recorra **la mayor superficie posible de una casa**. A diferencia de la aspiradora básica que hice en Robótica Móvil, esta vez conozco el mapa, la posición y la orientación del robot. Con esa información puedo planificar el recorrido y recordar qué zonas me quedan por limpiar.
+## 1. Registro del mapa
 
-Uno de los retos ha sido decidir cuándo merece la pena volver a pasar por una zona ya limpia. Por ejemplo, para llegar a otra habitación a veces tengo que atravesar el mismo pasillo varias veces.
+El mapa mide 1012 × 1012 píxeles y Gazebo trabaja en metros. Para pasar de un sistema al otro uso una calibración aproximada basada en los datos de referencia de un compañero. He mantenido la imagen original y he incorporado el desplazamiento a la conversión.
 
-## Resultado y vídeo
+$$
+u = 585 - 102{,}5x, \qquad v = 420 + 102{,}5y
+$$
 
-En esta prueba he alcanzado un **59,60 % de cobertura en 13 minutos**, según el evaluador de Unibotics.
+Por ejemplo, la posición inicial de Gazebo $(-1, 1{,}5)$ corresponde aproximadamente al píxel $(688,574)$. Para enviar al robot a un punto del mapa aplico la transformación inversa.
 
-[▶ Ver el recorrido de la aspiradora](https://youtu.be/Y7dQkiYWXiM)
+Centro la cuadrícula en la posición inicial y separo los centros 30 píxeles, unos 29 cm. Como el robot mide aproximadamente 35 cm de diámetro, dos pasadas contiguas se solapan unos 6 cm. Calculo la distancia a los obstáculos y compruebo también que el camino entre centros esté libre. Dejo más margen en las zonas amplias y lo reduzco en los pasos estrechos que hacen falta para conectar habitaciones.
 
-| Minuto | Cobertura | ¿Qué se ve en el vídeo? |
-|---|---:|---|
-| 05:00 | 26,62 % | La aspiradora ya ha cruzado el pasillo central y baja hasta la parte inferior de la casa. |
-| 10:00 | 47,50 % | Tras recorrer la zona superior izquierda, vuelve al pasillo para entrar en otra habitación. |
-| 13:00 | 59,60 % | Ha barrido la habitación de la izquierda y está rodeando la mesa de la derecha. |
+## 2. Planificación con BSA
 
-## ¿Cómo funciona?
+He implementado el **Backtracking Spiral Algorithm** sobre una cuadrícula con cuatro vecinos por casilla. La aspiradora empieza hacia la izquierda del mapa y sigue recto mientras pueda. Cuando encuentra una pared o una casilla ya incluida en la espiral, prueba las demás direcciones con giros de 90° en sentido horario.
 
-### Del mapa a las casillas
+Las casillas que ya forman parte del recorrido actúan como **obstáculos virtuales** durante la espiral. A la vez guardo como **puntos de retorno** los vecinos libres que quedan pendientes. Cuando la ruta pasa por uno de ellos, lo quito de la lista.
 
-Gazebo me da la posición en metros, mientras que en la imagen trabajo con píxeles. Para relacionar ambos sistemas he utilizado una escala aproximada de **102,5 píxeles por metro** y he tenido en cuenta que, cuando aumenta la coordenada X del robot, su posición en la imagen se desplaza hacia la izquierda.
+Al quedarse sin vecinos nuevos, la aspiradora llega a un **punto crítico**. Una búsqueda en anchura (BFS) encuentra el punto de retorno accesible que requiere menos pasos. Durante ese desplazamiento sí puede cruzar zonas ya recorridas. Desde el punto de retorno comienza otra espiral.
 
-He dividido el mapa en casillas de **30 × 30 píxeles**, unos 29 cm de lado. Como el diámetro de la aspiradora ronda los 35 cm, dos pasadas paralelas por casillas contiguas se solapan unos 6 cm. Así queda algo de margen si el robot se desvía ligeramente.
+Para distinguir el recorrido previsto de la limpieza realizada, planifico sobre una copia de las casillas pendientes. El mapa de ejecución se actualiza al alcanzar los centros.
 
-Para saber por dónde cabe, calculo la distancia de cada píxel al obstáculo más cercano. También compruebo el espacio entre los centros de dos casillas antes de conectarlas. Esto es importante en las esquinas, donde ambos centros pueden estar libres y aun así el robot puede rozar la pared al pasar.
+## 3. Pilotaje reactivo basado en posición
 
-### Elección del recorrido
+Agrupo los centros consecutivos de cada recta para evitar que la aspiradora frene en cada casilla. En cada ciclo calculo la distancia al objetivo y la diferencia entre el ángulo deseado y la orientación actual. Normalizo ese error entre $-\pi$ y $\pi$ para girar por el lado más corto.
 
-Doy prioridad a los **barridos de cuatro o más casillas pendientes**. Para elegir entre varios, tengo en cuenta cuántas casillas nuevas puedo limpiar y cuántos pasos necesito para llegar al comienzo de cada barrido.
+Un controlador PD corrige el rumbo. La velocidad de avance disminuye al acercarse al objetivo o a una pared y puede alcanzar 0,4 m/s en las rectas. Si el láser detecta un bloqueo persistente o el robot deja de progresar, intenta regresar al último centro alcanzado y recalcula la ruta. Si el paso es necesario para acceder a las zonas pendientes, lo vuelve a intentar una vez a velocidad reducida.
 
-Uso una **búsqueda en anchura (BFS)** para calcular esos desplazamientos. Como solo permito movimientos horizontales y verticales y todas las casillas tienen el mismo tamaño, cada paso cuesta lo mismo. Así puedo encontrar el camino con menos pasos hasta el comienzo del barrido, incluso si tengo que cruzar zonas ya limpias.
+## Vídeo de la práctica
 
-### Movimiento y control
+https://youtu.be/EFN7SZrote4
 
-Al principio la aspiradora frenaba en cada casilla, incluso en los pasillos. Para evitarlo, agrupo las casillas que están en línea recta y apunto al final del tramo. Mientras avanza, sigo registrando los centros por los que pasa.
-
-Para mantener el rumbo utilizo un **controlador PD**. La parte proporcional corrige el ángulo que le falta por girar y la derivativa tiene en cuenta cómo cambia ese error para suavizar el giro. En las rectas puede alcanzar los 0,4 m/s y reduce la velocidad al acercarse al objetivo o a un obstáculo.
-
-## Problemas encontrados y conclusiones
-
-En una de las primeras pruebas estuvo más de tres minutos intentando limpiar la misma fila. Cada vez que detectaba la pared, buscaba otra entrada unos centímetros más allá. Al bloquear esos pasos de forma permanente, acabé dejando al robot sin salida en otra prueba.
-
-Por eso, cuando encuentra un bloqueo, ahora intenta volver al último centro alcanzado y recalcula la ruta. Si un paso descartado es necesario para llegar a una zona pendiente, le da una segunda oportunidad a menor velocidad.
-
-En el minuto 13:19 se aprecia bien la diferencia entre **visitar casillas y cubrir superficie**. El robot había visitado 294 de las 369 casillas accesibles, casi un 80 %, mientras que el evaluador marcaba un 59,60 %. La cuadrícula deja fuera franjas junto a paredes y muebles. Como siguiente mejora, probaría a ajustar el margen en esas zonas y compararía la cobertura a los 13 minutos para ver si compensa acercarse más.
+En el mapa, el naranja indica las casillas pendientes y el verde las visitadas. El azul muestra los próximos pasos de la espiral y el amarillo señala el camino de retorno. El porcentaje de limpieza lo mide el evaluador de Unibotics. Contar casillas visitadas sirve para seguir la planificación, pero deja fuera parte del suelo cercano a las paredes y los muebles.
