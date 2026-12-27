@@ -25,9 +25,9 @@ Para calcular los caminos uso la biblioteca **OMPL**, y para seguirlos un pilota
 
 <!-- Cambia cada línea por el enlace a tu vídeo -->
 
-- Parte A: PENDIENTE
-- Parte B: PENDIENTE
-- Parte C: PENDIENTE
+- Parte A: https://youtu.be/cUI6E5LcYGo
+- Parte B: https://youtu.be/vB8lzAJUNuo
+- Parte C: https://youtu.be/vtpUeCZsOJc
 
 ## El mapa
 
