@@ -1,47 +1,81 @@
 # P6 - End to End Visual Control
 
-## Objetivo
+En esta práctica el Fórmula 1 tiene que seguir la línea roja del circuito usando solo la cámara. Es lo mismo que hacíamos en el Follow Line de Robótica Móvil, pero en vez de programar el control con OpenCV y PID, ahora una red neuronal recibe la imagen y devuelve directamente la velocidad lineal (V) y la angular (W).
 
-En esta práctica hay que conseguir que un Fórmula 1 recorra un circuito siguiendo la línea roja, usando solo la cámara que lleva delante. Es la misma idea que el Follow Line de Robótica Móvil, pero allí programábamos nosotros la solución con OpenCV y controladores PID. Aquí es una red neuronal la que recibe la imagen y devuelve directamente la velocidad lineal (V) y la angular (W).
+La técnica se llama Behavior Cloning: un experto conduce bien, se guardan las imágenes con sus órdenes y la red aprende a imitarlo. El código está hecho con ayuda de IA.
 
-La técnica se llama Behavior Cloning: un experto conduce bien, se guardan las imágenes junto con las órdenes que da, y la red aprende a imitarlo.
+## Vídeo
 
-## Estado de la práctica
+Entrenamientos en los tres circuitos:
 
-No he podido terminarla. Unibotics me dejó de funcionar el domingo 27 de diciembre a las 13:00, el mismo día de la entrega, y sin el simulador no puedo grabar el dataset ni evaluar la red. Al entrar en la página, [qué ocurre].
+- Montreal:
+  https://youtu.be/_BnG935F6-w
 
-<img width="1849" height="1005" alt="Screenshot From 2026-12-27 21-03-52" src="https://github.com/user-attachments/assets/6ca53d99-8fcb-48fe-9303-18f1f5f08704" />
-<img width="1849" height="1005" alt="Screenshot From 2026-12-27 21-04-05" src="https://github.com/user-attachments/assets/49b3915d-fab0-42fe-871e-14e49b5e5a49" />
+- Montmelo:
+  https://youtu.be/JqYzxkZUmL0
+
+- Nurburgring:
+  https://youtu.be/zJ4Mon9YT9w
+
+
+Vuelta completa al circuito simple, que no se usó para entrenar:
 
 
 
-## Lo que he podido probar
+https://youtube.com/shorts/QBrdroGNwjk?feature=share
 
-Antes de la caída solo me dio tiempo a hacer el primer paso, que era comprobar que se puede ejecutar una red dentro del ejercicio. Para esto usé un programa de conducción y un modelo ONNX de prueba, los dos generados con IA. El modelo no está entrenado con un dataset mío.
+Tiempo de vuelta: 46 segundos
 
-La primera vez no salía nada en la consola, así que fui cargando las cosas por partes para ver dónde se quedaba. Con eso vi que el modelo se cargaba bien y que llegaban las imágenes de la cámara, de 640x480.
+## Dataset
 
-https://youtu.be/QbTGswTYWYU
+El experto detecta la línea roja, calcula el giro hacia un punto adelantado de la línea y baja la velocidad cuando viene una curva. Con él grabé 5000 imágenes en cada uno de estos circuitos, la mitad en cada sentido:
 
-Después ejecuté el programa de conducción en el circuito simple.
+- Montmeló
+- Montreal
+- Nürburgring
 
-## Cómo quiero continuar
+Mientras graba, el programa empuja el coche fuera de la línea de vez en cuando, pero guarda siempre la orden correcta. Así la red también ve cómo volver a la línea cuando se desvía.
 
-**Dataset.** Usaré como experto un controlador que siga la línea y guardaré cada imagen con su V y su W. Grabaré en Montmeló, Montreal y Nürburgring, en los dos sentidos. El circuito simple lo dejo fuera porque es el que sirve para evaluar.
+De cada imagen solo se usa la franja que está justo debajo del horizonte, reducida a 200x66.
 
-También quiero empezar desde posiciones malas, con el coche separado de la línea o girado. Si la red solo ve ejemplos en los que todo va bien, no sabrá qué hacer cuando se desvíe un poco.
+## Entrenamiento
 
-**Balanceo.** En un circuito hay muchas más rectas que curvas, así que casi todas las imágenes tendrán una W cercana a cero. Si entreno con los datos tal cual, la red tenderá a ir recta. Por eso hay que equilibrar los giros antes de entrenar. Además, puedo voltear las imágenes en horizontal cambiando el signo de W y así tengo más ejemplos de curvas a los dos lados.
+Como hay muchas más rectas que curvas, casi todas las imágenes tienen una W cercana a cero. Para que la red no aprenda a ir siempre recta, los giros menos frecuentes se eligen más veces al entrenar.
 
-**Red.** La idea es usar PilotNet, que es pequeña y está pensada para esto. Recortaré la parte de arriba de la imagen, porque por encima del horizonte no hay información útil.
+<img width="1200" height="420" alt="distribucion" src="https://github.com/user-attachments/assets/e12a5414-44fa-4a4c-bbc6-d5aede6d3603" />
 
-**Evaluación.** Probaré la red en el circuito simple y en los demás, mirando el tiempo de vuelta, las oscilaciones y si es capaz de volver a la línea cuando la pierde.
 
-## Qué falta
+También hay aumentado de datos: imágenes en espejo cambiando el signo de W, cambios de brillo y color, y algo de ruido.
 
-- Grabar el dataset propio
-- Entrenar la red y exportarla a ONNX
-- Dar una vuelta completa al circuito simple
-- Probarla en el resto de circuitos y grabar el vídeo
+La red es PilotNet con dos salidas, V y W. La entrené en Google Colab durante 40 épocas, con un 80% de los datos para entrenar y un 20% para validar. Al final se exporta a ONNX para poder usarla en Unibotics.
 
-Cuando la página vuelva a funcionar seguiré por aquí y actualizaré esta entrada con los resultados.
+<img width="720" height="420" alt="curva_perdida" src="https://github.com/user-attachments/assets/65820719-69b5-4a85-9493-872fb63f24d4" />
+
+
+En esta gráfica se compara lo que hace el experto con lo que predice la red. Cuanto más cerca de la diagonal, mejor:
+
+<img width="1080" height="480" alt="prediccion" src="https://github.com/user-attachments/assets/5f3c483d-b25d-4443-943d-ee9d55c7be91" />
+
+
+| Salida | R2 en validación |
+|---|---|
+| V | 0.998 |
+| W | 0.998 |
+
+## Conducción
+
+En cada iteración del bucle se coge la imagen, se recorta igual que en el entrenamiento, se pasa por la red y se mandan V y W a los motores.
+
+Si la línea desaparece de la imagen, el coche va despacio y gira hacia el último lado donde se vio hasta que la encuentra.
+
+Primero lo probé con la velocidad que daba la red. Como iba estable, multipliqué V y W por 1.2 para bajar el tiempo de vuelta, y me quedé con ese valor.
+
+## Problemas
+
+- **El programa no arrancaba.** No salía nada en la consola. Probando por partes vi que el modelo y la cámara funcionaban, y se arregló ejecutando la red en CPU y cambiando el orden de los imports.
+- **El coche se salía en Nürburgring al grabar.** Los empujones eran demasiado fuertes y a veces pillaban en plena curva. Ahora solo se hacen cuando el coche va centrado y sin curva fuerte.
+- **Sobrescribí un circuito.** Se me olvidó cambiar el nombre del circuito en el código y tuve que repetir grabaciones.
+
+## Conclusión
+
+La red ha aprendido a seguir la línea imitando al experto y completa un circuito que no había visto. Lo que más me ha llamado la atención es que el dataset importa tanto como la red: si solo ve ejemplos en los que todo va bien, no sabe qué hacer cuando se desvía.
